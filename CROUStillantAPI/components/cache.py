@@ -60,6 +60,68 @@ def _deserialize_response(data: bytes) -> HTTPResponse:
     return HTTPResponse(body=body, status=status, content_type=content_type)
 
 
+def _etag(response: HTTPResponse) -> str | None:
+    """
+    ETag faible d'une réponse, calculé sur son corps.
+
+    Faible (``W/``) : le corps peut être compressé par le proxy inverse, qui ne garderait
+    pas un ETag fort valide.
+
+    :param response: La réponse HTTP.
+    :type response: HTTPResponse
+    :return: L'ETag, ou None si la réponse n'est pas un succès avec un corps.
+    :rtype: str | None
+    """
+    if not 200 <= response.status < 300 or not getattr(response, "body", None):
+        return None
+    return 'W/"' + hashlib.blake2b(response.body, digest_size=16).hexdigest() + '"'
+
+
+def _matches(request: Request, etag: str) -> bool:
+    """
+    Indique si l'en-tête ``If-None-Match`` de la requête correspond à l'ETag
+    (comparaison faible, RFC 9110 §13.1.2).
+
+    :param request: La requête.
+    :type request: Request
+    :param etag: L'ETag de la réponse.
+    :type etag: str
+    :return: True si le client possède déjà cette version.
+    :rtype: bool
+    """
+    header = request.headers.get("If-None-Match")
+    if not header:
+        return False
+    if header.strip() == "*":
+        return True
+    opaque = etag.removeprefix("W/")
+    return any(tag.strip().removeprefix("W/") == opaque for tag in header.split(","))
+
+
+def _with_validators(request: Request, response: HTTPResponse, ttl: int, status: str) -> HTTPResponse:
+    """
+    Ajoute les en-têtes de cache et l'ETag à une réponse, et la remplace par une
+    réponse ``304 Not Modified`` vide si le client possède déjà cette version.
+
+    :param request: La requête.
+    :param response: La réponse (depuis le cache ou la route).
+    :param ttl: Durée de vie du cache en secondes.
+    :param status: Valeur de l'en-tête ``X-Cache`` (HIT ou MISS).
+    :return: La réponse à renvoyer.
+    """
+    etag = _etag(response)
+    if etag and request.method in ("GET", "HEAD") and _matches(request, etag):
+        response = HTTPResponse(status=304)
+
+    response.headers["X-Cache"] = status
+    response.headers["Cache-Control"] = f"public, max-age={ttl}"
+    response.headers["X-Cache-TTL"] = ttl
+    if etag:
+        response.headers["ETag"] = etag
+
+    return response
+
+
 load_dotenv(dotenv_path=".env")
 
 
@@ -271,7 +333,10 @@ class Cache:
 
 def cache(ttl: int = 60, key: str = None):
     """
-    Décorateur pour cacher automatiquement toutes les réponses d'une route
+    Décorateur pour cacher automatiquement toutes les réponses d'une route.
+
+    Ajoute aussi un ETag aux réponses réussies : un client qui renvoie cet ETag dans
+    ``If-None-Match`` reçoit une réponse ``304 Not Modified`` vide au lieu du corps.
 
     :param ttl: Durée de vie du cache en secondes
     :param key: Clé de cache (facultatif)
@@ -284,22 +349,14 @@ def cache(ttl: int = 60, key: str = None):
             if not request.app.debug:
                 cached_response = await request.app.ctx.cache.get(request, key)
                 if cached_response:
-                    cached_response.headers["X-Cache"] = "HIT"
-                    cached_response.headers["Cache-Control"] = f"public, max-age={ttl}"
-                    cached_response.headers["X-Cache-TTL"] = ttl
-
-                    return cached_response
+                    return _with_validators(request, cached_response, ttl, "HIT")
 
             response = await func(request, *args, **kwargs)
 
             if not request.app.debug:
                 await request.app.ctx.cache.set(request, response, ttl, key)
 
-            response.headers["X-Cache"] = "MISS"
-            response.headers["Cache-Control"] = f"public, max-age={ttl}"
-            response.headers["X-Cache-TTL"] = ttl
-
-            return response
+            return _with_validators(request, response, ttl, "MISS")
 
         return wrapper
 
