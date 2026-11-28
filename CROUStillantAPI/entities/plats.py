@@ -198,6 +198,81 @@ class Plats:
 
             return canonique, libelles
 
+    async def getCanoniqueStats(self, id: int, today, top: int = 10, upcoming: int = 20) -> dict:
+        """
+        Statistiques de service d'un plat canonique : un service est un couple
+        (restaurant, date, repas), compté une seule fois même si le menu a été publié
+        plusieurs fois ou si le plat apparaît dans plusieurs catégories.
+
+        Les services à venir (menus déjà publiés) ne sont comptés que dans `PROCHAINS`.
+
+        :param id: ID du plat canonique
+        :param today: Date du jour (Europe/Paris)
+        :param top: Nombre de restaurants à retourner
+        :param upcoming: Nombre de services à venir à retourner
+        :return: Les statistiques
+        """
+        async with self.pool.acquire() as connection:
+            connection: Connection
+
+            return await connection.fetchrow(
+                """
+                    WITH S AS MATERIALIZED (
+                        SELECT DISTINCT M.RID, M.DATE, RP.TPR
+                        FROM PUBLIC.PLAT_COMPOSANT PCO
+                        JOIN PUBLIC.COMPOSITION CO ON CO.PLATID = PCO.PLATID
+                        JOIN PUBLIC.CATEGORIE C ON C.CATID = CO.CATID
+                        JOIN PUBLIC.REPAS RP ON RP.RPID = C.RPID
+                        JOIN PUBLIC.MENU M ON M.MID = RP.MID
+                        WHERE PCO.IDPC = $1
+                    ),
+                    PASSE AS (SELECT * FROM S WHERE DATE <= $2)
+                    SELECT
+                        (SELECT COUNT(*) FROM PASSE) AS TOTAL,
+                        (SELECT COUNT(DISTINCT RID) FROM PASSE) AS NB_RESTAURANTS,
+                        (SELECT MIN(DATE) FROM PASSE) AS PREMIER,
+                        (SELECT MAX(DATE) FROM PASSE) AS DERNIER,
+                        (
+                            SELECT JSON_OBJECT_AGG(J, N)
+                            FROM (
+                                SELECT EXTRACT(ISODOW FROM DATE)::INT AS J, COUNT(*) AS N
+                                FROM PASSE GROUP BY 1
+                            ) X
+                        ) AS JOURS,
+                        (
+                            SELECT JSON_OBJECT_AGG(TPR, N)
+                            FROM (SELECT TPR, COUNT(*) AS N FROM PASSE GROUP BY 1) X
+                        ) AS REPAS,
+                        (
+                            SELECT JSON_AGG(X ORDER BY X.TOTAL DESC, X.CODE)
+                            FROM (
+                                SELECT P.RID AS CODE, R.NOM AS NOM, COUNT(*) AS TOTAL, MAX(P.DATE) AS DERNIER
+                                FROM PASSE P
+                                JOIN PUBLIC.RESTAURANT R ON R.RID = P.RID
+                                GROUP BY P.RID, R.NOM
+                                ORDER BY TOTAL DESC, P.RID
+                                LIMIT $3
+                            ) X
+                        ) AS TOP,
+                        (
+                            SELECT JSON_AGG(X ORDER BY X.DATE, X.CODE, X.REPAS)
+                            FROM (
+                                SELECT S.DATE AS DATE, S.TPR AS REPAS, S.RID AS CODE, R.NOM AS NOM
+                                FROM S
+                                JOIN PUBLIC.RESTAURANT R ON R.RID = S.RID AND R.ACTIF
+                                WHERE S.DATE >= $2
+                                ORDER BY S.DATE, S.RID, S.TPR
+                                LIMIT $4
+                            ) X
+                        ) AS PROCHAINS
+                """,
+                id,
+                today,
+                top,
+                upcoming,
+                timeout=20,
+            )
+
     async def getCanoniquesByKeys(self, keys: list[str]) -> dict[str, dict]:
         """
         Récupère les plats canoniques correspondant à des clés (croustillant_classifier).

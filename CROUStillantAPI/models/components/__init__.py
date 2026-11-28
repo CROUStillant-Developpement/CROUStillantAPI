@@ -7,6 +7,7 @@ from .plat import (
     PlatCanoniqueResume as PlatCanoniqueResumeComponent,
     PlatCanoniqueWithTotal as PlatCanoniqueWithTotalComponent,
     PlatCanonique as PlatCanoniqueComponent,
+    PlatCanoniqueStats as PlatCanoniqueStatsComponent,
     AnalyseRequete as AnalyseRequeteComponent,
     AnalyseResultat as AnalyseResultatComponent,
 )
@@ -27,6 +28,7 @@ __all__ = [
     "PlatCanoniqueResumeComponent",
     "PlatCanoniqueWithTotalComponent",
     "PlatCanoniqueComponent",
+    "PlatCanoniqueStatsComponent",
     "AnalyseRequeteComponent",
     "AnalyseResultatComponent",
     "MenuComponent",

@@ -207,6 +207,60 @@ class PlatCanonique:
     )
 
 
+
+@openapi.component
+class RestaurantServantPlat:
+    code = openapi.Integer(description="ID du restaurant", example=446)
+    nom = openapi.String(description="Nom du restaurant", example="Resto U Mansart")
+    total = openapi.Integer(description="Nombre de services du plat dans ce restaurant", example=128)
+    dernier = openapi.String(description="Date du dernier service (DD-MM-YYYY)", example="27-11-2026")
+
+
+@openapi.component
+class RestaurantResume:
+    code = openapi.Integer(description="ID du restaurant", example=446)
+    nom = openapi.String(description="Nom du restaurant", example="Resto U Mansart")
+
+
+@openapi.component
+class ProchainService:
+    date = openapi.String(description="Date du service (DD-MM-YYYY)", example="02-12-2026")
+    repas = openapi.String(description="Repas", enum=["matin", "midi", "soir"], example="midi")
+    restaurant = RestaurantResume
+
+
+@openapi.component
+class PlatCanoniqueStats:
+    plat = PlatCanoniqueResume
+    total = openapi.Integer(
+        description="Nombre de services passés (un service = un restaurant, une date, un repas)",
+        example=29915,
+    )
+    nb_restaurants = openapi.Integer(description="Nombre de restaurants qui l'ont servi", example=264)
+    premier = openapi.String(description="Date du premier service connu (DD-MM-YYYY)", example="04-11-2024")
+    dernier = openapi.String(description="Date du dernier service (DD-MM-YYYY)", example="28-11-2026")
+    jours = openapi.Object(
+        description="Nombre de services par jour de la semaine (1 = lundi ... 7 = dimanche)",
+        example={"1": 5210, "2": 5480, "3": 4120, "4": 6890, "5": 5302, "6": 210, "7": 12},
+    )
+    jour_habituel = openapi.Integer(
+        description="Jour où le plat est le plus souvent servi, s'il se détache nettement (sinon null)",
+        example=4,
+    )
+    repas = openapi.Object(
+        description="Nombre de services par repas",
+        example={"matin": 0, "midi": 25012, "soir": 4903},
+    )
+    restaurants = openapi.Array(
+        items=RestaurantServantPlat,
+        description="Les restaurants qui servent le plus ce plat",
+    )
+    prochains = openapi.Array(
+        items=ProchainService,
+        description="Prochains services déjà publiés (restaurants actifs)",
+    )
+
+
 @openapi.component
 class AnalyseRequete:
     libelle = openapi.String(

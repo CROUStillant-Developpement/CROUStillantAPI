@@ -4,6 +4,7 @@ from ..components import (
     PlatCanoniqueResumeComponent,
     PlatCanoniqueWithTotalComponent,
     PlatCanoniqueComponent,
+    PlatCanoniqueStatsComponent,
     AnalyseResultatComponent,
 )
 
@@ -44,6 +45,15 @@ class PlatCanonique:
         example=True,
     )
     data = PlatCanoniqueComponent
+
+
+
+class PlatCanoniqueStats:
+    success = openapi.Boolean(
+        description="Statut de la requête",
+        example=True,
+    )
+    data = PlatCanoniqueStatsComponent
 
 
 class AnalysePlat:

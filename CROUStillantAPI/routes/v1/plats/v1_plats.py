@@ -3,14 +3,18 @@ from ....components.cache import cache
 from ....components.response import JSON
 from ....components.argument import Argument, inputs
 from ....components.rules import Rules
-from ....models.responses import Plats, Plat, PlatsWithTotal, PlatCanonique, AnalysePlat
+from ....models.responses import Plats, Plat, PlatsWithTotal, PlatCanonique, PlatCanoniqueStats, AnalysePlat
 from ....models.components import AnalyseRequeteComponent
-from ....utils.plat import format_analyse, format_allergenes, format_canonique
+from ....utils.plat import format_analyse, format_allergenes, format_canonique, usual_day
+from ....utils.format import formatDate, formatIsoDate
 from croustillant_classifier import VERSION, occurrence_type
 from ....models.exceptions import RateLimited, BadRequest, NotFound
 from sanic.response import JSONResponse
 from sanic import Blueprint, Request
 from sanic_ext import openapi
+from datetime import datetime
+from pytz import timezone
+import json
 
 
 bp = Blueprint(name="Plats", url_prefix="/plats", version=1, version_prefix="v")
@@ -243,6 +247,114 @@ async def getPlatCanonique(request: Request, code: int) -> JSONResponse:
             "libelles": [
                 {"code": row.get("platid"), "libelle": row.get("libelle")}
                 for row in libelles
+            ],
+        },
+        status=200,
+    ).generate()
+
+
+# /plats/canoniques/{code}/stats
+@bp.route("/canoniques/<code>/stats", methods=["GET"])
+@openapi.definition(
+    summary="Statistiques de service d'un plat canonique",
+    description="Où et quand un plat canonique est servi : nombre de services, premier et dernier "
+    "service, répartition par jour de la semaine et par repas, restaurants qui le servent le plus "
+    "et prochains services déjà publiés. Un service est un couple (restaurant, date, repas).",
+    tag="Plats",
+)
+@openapi.response(
+    status=200,
+    content={"application/json": PlatCanoniqueStats},
+    description="Statistiques de service du plat canonique.",
+)
+@openapi.response(
+    status=400,
+    content={"application/json": BadRequest},
+    description="L'ID du plat canonique doit être un nombre.",
+)
+@openapi.response(
+    status=404,
+    content={"application/json": NotFound},
+    description="Le plat canonique n'existe pas.",
+)
+@openapi.response(
+    status=429,
+    content={"application/json": RateLimited},
+    description="Vous avez envoyé trop de requêtes. Veuillez réessayer plus tard.",
+)
+@openapi.parameter(
+    name="code",
+    description="ID du plat canonique",
+    required=True,
+    schema=int,
+    location="path",
+    example=1,
+)
+@ratelimit()
+@inputs(
+    Argument(
+        name="code",
+        description="ID du plat canonique",
+        methods={"code": Rules.integer},
+        call=int,
+        required=True,
+        headers=False,
+        allow_multiple=False,
+        deprecated=False,
+    )
+)
+@cache(ttl=60 * 60)  # 1 heure : agrégat sur toutes les compositions du plat
+async def getPlatCanoniqueStats(request: Request, code: int) -> JSONResponse:
+    """
+    Retourne les statistiques de service d'un plat canonique.
+
+    :param code: ID du plat canonique
+    :return: Les statistiques
+    """
+    canonique, _ = await request.app.ctx.entities.plats.getCanonique(code, variants=0)
+
+    if canonique is None:
+        return JSON(
+            request=request,
+            success=False,
+            status=404,
+            message="Le plat canonique n'existe pas.",
+        ).generate()
+
+    today = datetime.now(tz=timezone("Europe/Paris")).date()
+    stats = await request.app.ctx.entities.plats.getCanoniqueStats(code, today)
+
+    jours = {int(k): v for k, v in json.loads(stats.get("jours") or "{}").items()}
+    repas = json.loads(stats.get("repas") or "{}")
+
+    return JSON(
+        request=request,
+        success=True,
+        data={
+            "plat": format_canonique(canonique),
+            "total": stats.get("total"),
+            "nb_restaurants": stats.get("nb_restaurants"),
+            "premier": formatDate(stats.get("premier"), "%d-%m-%Y"),
+            "dernier": formatDate(stats.get("dernier"), "%d-%m-%Y"),
+            "jours": {str(day): jours.get(day, 0) for day in range(1, 8)},
+            "jour_habituel": usual_day(jours),
+            "repas": {tpr: repas.get(tpr, 0) for tpr in ("matin", "midi", "soir")},
+            "restaurants": [
+                {
+                    "code": r["code"],
+                    "nom": r["nom"],
+                    "total": r["total"],
+                    "dernier": formatIsoDate(r["dernier"]),
+                }
+                for r in json.loads(stats.get("top") or "[]")
+            ],
+            "prochains": [
+                {
+                    "date": formatIsoDate(p["date"]),
+                    "repas": p["repas"],
+                    "restaurant": {"code": p["code"], "nom": p["nom"]},
+                }
+                for p in json.loads(stats.get("prochains") or "[]")
             ],
         },
         status=200,

@@ -99,3 +99,23 @@ def format_canonique(row) -> dict:
         "vegetarien": row.get("vegetarien"),
         "verifie": row.get("source") == "humain",
     }
+
+
+# Jour habituel : seulement si un jour de la semaine concentre nettement les services
+# (sur 5 jours ouvrés, une répartition uniforme donne 20 % par jour)
+USUAL_DAY_MIN_SHARE = 0.35
+USUAL_DAY_MIN_TOTAL = 5
+
+
+def usual_day(jours: dict[int, int]) -> int | None:
+    """
+    Jour de la semaine où le plat est le plus souvent servi, s'il se détache nettement.
+
+    :param jours: Nombre de services par jour ISO (1 = lundi ... 7 = dimanche)
+    :return: Le jour ISO, ou None si aucun jour ne se détache
+    """
+    total = sum(jours.values())
+    if total < USUAL_DAY_MIN_TOTAL:
+        return None
+    day, count = max(jours.items(), key=lambda kv: (kv[1], -kv[0]))
+    return day if count / total >= USUAL_DAY_MIN_SHARE else None

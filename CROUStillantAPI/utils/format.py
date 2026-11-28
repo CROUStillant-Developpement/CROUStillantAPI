@@ -51,3 +51,17 @@ def formatDate(value, fmt: str = "%d-%m-%Y %H:%M:%S") -> str | None:
     :return: La date formatée, ou None
     """
     return value.strftime(fmt) if value is not None else None
+
+
+def formatIsoDate(value: str | None) -> str | None:
+    """
+    Convertit une date ISO (``YYYY-MM-DD``, telle que renvoyée dans du JSON par PostgreSQL)
+    au format de l'API (``DD-MM-YYYY``), en conservant None.
+
+    :param value: La date au format ISO
+    :return: La date au format ``DD-MM-YYYY``, ou None
+    """
+    if not value:
+        return None
+    year, month, day = value[:10].split("-")
+    return f"{day}-{month}-{year}"
