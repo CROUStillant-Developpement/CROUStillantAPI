@@ -1,5 +1,5 @@
 from .region import Region as RegionComponent
-from .restaurant import Restaurant as RestaurantComponent
+from .restaurant import Restaurant as RestaurantComponent, RestaurantVegetarien as RestaurantVegetarienComponent
 from .restaurant_status import RestaurantStatus as RestaurantStatusComponent, RestaurantStatusMinimal as RestaurantStatusMinimalComponent
 from .type_restaurant import TypeRestaurant as TypeRestaurantComponent
 from .plat import (
@@ -21,6 +21,7 @@ from .tache import (
 __all__ = [
     "RegionComponent",
     "RestaurantComponent",
+    "RestaurantVegetarienComponent",
     "RestaurantStatusComponent",
     "RestaurantStatusMinimalComponent",
     "TypeRestaurantComponent",

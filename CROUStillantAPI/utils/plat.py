@@ -119,3 +119,21 @@ def usual_day(jours: dict[int, int]) -> int | None:
         return None
     day, count = max(jours.items(), key=lambda kv: (kv[1], -kv[0]))
     return day if count / total >= USUAL_DAY_MIN_SHARE else None
+
+
+# Restaurant « régulièrement végétarien » : un plat principal annoncé végétarien au moins un jour
+# de menu sur deux, sur une période assez longue pour ne pas dépendre d'une seule semaine
+VEGETARIAN_DAYS = 28
+VEGETARIAN_MIN_SHARE = 0.5
+VEGETARIAN_MIN_DAYS = 4
+
+
+def is_regularly_vegetarian(jours: int, jours_vegetariens: int) -> bool:
+    """
+    Indique si un restaurant propose régulièrement un plat principal annoncé végétarien.
+
+    :param jours: Nombre de jours avec un menu sur la période
+    :param jours_vegetariens: Nombre de ces jours avec un plat principal annoncé végétarien
+    :return: True si le restaurant est régulièrement végétarien
+    """
+    return jours >= VEGETARIAN_MIN_DAYS and jours_vegetariens / jours >= VEGETARIAN_MIN_SHARE

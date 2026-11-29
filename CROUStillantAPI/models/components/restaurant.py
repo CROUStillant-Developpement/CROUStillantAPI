@@ -48,3 +48,13 @@ class Restaurant:
         description="Informations sur l'accès au restaurant", example=["Bus 2,4, 6, 13"]
     )
     actif = openapi.Boolean(description="Le restaurant est-il actif ?", example=True)
+
+
+@openapi.component
+class RestaurantVegetarien:
+    code = openapi.Integer(description="ID du restaurant", example=446)
+    jours = openapi.Integer(description="Jours avec un menu sur la période", example=20)
+    jours_vegetariens = openapi.Integer(
+        description="Jours où le menu contenait un plat principal annoncé végétarien",
+        example=15,
+    )

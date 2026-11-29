@@ -1,5 +1,5 @@
 from sanic_ext import openapi
-from ..components import RestaurantComponent, RestaurantStatusComponent, RestaurantStatusMinimalComponent
+from ..components import RestaurantComponent, RestaurantStatusComponent, RestaurantStatusMinimalComponent, RestaurantVegetarienComponent
 
 
 class Restaurants:
@@ -68,3 +68,14 @@ class RestaurantInfo:
         example=True,
     )
     data = Data
+
+
+class RestaurantsVegetariens:
+    success = openapi.Boolean(
+        description="Statut de la requête",
+        example=True,
+    )
+    data = openapi.Array(
+        items=RestaurantVegetarienComponent,
+        description="Restaurants qui proposent régulièrement un plat principal végétarien",
+    )

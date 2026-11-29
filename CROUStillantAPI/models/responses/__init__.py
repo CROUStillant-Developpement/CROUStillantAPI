@@ -1,7 +1,7 @@
 from .stats import Stats, StatsByRegion
 from .status import Status
 from .regions import Regions, Region
-from .restaurants import Restaurants, Restaurant, RestaurantsStatus, RestaurantsStatusMinimal, RestaurantInfo
+from .restaurants import Restaurants, Restaurant, RestaurantsStatus, RestaurantsStatusMinimal, RestaurantInfo, RestaurantsVegetariens
 from .types_restaurants import TypesRestaurants
 from .plats import Plats, Plat, PlatsWithTotal, PlatCanonique, PlatCanoniqueStats, AnalysePlat
 from .menus import Menus, Menu, Dates
@@ -26,6 +26,7 @@ __all__ = [
     "RestaurantsStatus",
     "RestaurantsStatusMinimal",
     "RestaurantInfo",
+    "RestaurantsVegetariens",
     "TypesRestaurants",
     "Plats",
     "Plat",

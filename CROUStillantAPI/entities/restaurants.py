@@ -218,3 +218,47 @@ class Restaurants:
                 id,
                 timeout=5,
             )
+
+    async def getVegetarianDays(self, today, days: int = 28) -> list:
+        """
+        Pour chaque restaurant, le nombre de jours avec un menu et le nombre de jours où ce
+        menu contient un plat principal annoncé végétarien, sur les `days` derniers jours
+        (aujourd'hui exclu). Seule la dernière version de chaque menu est prise en compte.
+
+        La requête part des plats végétariens (PLAT_CANONIQUE) pour remonter aux menus :
+        dans l'autre sens, chaque catégorie interroge toutes les partitions de COMPOSITION.
+
+        :param today: Date du jour (Europe/Paris)
+        :param days: Nombre de jours pris en compte
+        :return: Les lignes (RID, JOURS, JOURS_VG)
+        """
+        async with self.pool.acquire() as connection:
+            connection: Connection
+
+            return await connection.fetch(
+                """
+                    WITH LM AS MATERIALIZED (
+                        SELECT DISTINCT ON (M.RID, M.DATE) M.MID, M.RID, M.DATE
+                        FROM PUBLIC.MENU M
+                        WHERE M.DATE >= $1::DATE - $2::INT AND M.DATE < $1::DATE
+                        ORDER BY M.RID, M.DATE, M.MID DESC
+                    ),
+                    VG AS MATERIALIZED (
+                        SELECT DISTINCT LM.RID, LM.DATE
+                        FROM PUBLIC.PLAT_CANONIQUE PC
+                        JOIN PUBLIC.PLAT_COMPOSANT PCO ON PCO.IDPC = PC.IDPC AND PCO.ORDRE = 0
+                        JOIN PUBLIC.COMPOSITION CO ON CO.PLATID = PCO.PLATID
+                        JOIN PUBLIC.CATEGORIE C ON C.CATID = CO.CATID
+                        JOIN PUBLIC.REPAS RP ON RP.RPID = C.RPID
+                        JOIN LM ON LM.MID = RP.MID
+                        WHERE PC.VEGETARIEN AND PC.TYPE_PLAT = 'PLAT'
+                    )
+                    SELECT LM.RID, COUNT(*) AS JOURS, COUNT(VG.RID) AS JOURS_VG
+                    FROM LM
+                    LEFT JOIN VG ON VG.RID = LM.RID AND VG.DATE = LM.DATE
+                    GROUP BY LM.RID
+                """,
+                today,
+                days,
+                timeout=30,
+            )

@@ -11,6 +11,7 @@ from ....models.responses import (
     RestaurantsStatusMinimal,
     TypesRestaurants,
     RestaurantInfo,
+    RestaurantsVegetariens,
     Menus,
     Menu,
     Dates,
@@ -25,6 +26,7 @@ from ....utils.format import getBoolFromString, getIntFromString
 from ....utils.colors import parse_custom_colours
 from ....utils.iframes import restaurantMenuIframe, restaurantCustomIframe
 from ....utils.menu import build_menu_structure
+from ....utils.plat import VEGETARIAN_DAYS, is_regularly_vegetarian
 from ....utils.calendar import (
     restaurantMenuCalendar,
     CALENDAR_BUCKET,
@@ -2168,6 +2170,53 @@ async def getRestaurantPreview(request: Request, code: int) -> HTTPResponse:
         },
         content_type="image/jpeg",
     )
+
+
+# /restaurants/vegetariens
+@bp.route("/vegetariens", methods=["GET"])
+@openapi.definition(
+    summary="Restaurants régulièrement végétariens",
+    description="Restaurants qui ont annoncé un plat principal végétarien au moins un jour de menu "
+    "sur deux au cours des 28 derniers jours (4 jours de menu au minimum). Seuls les plats annoncés "
+    "végétariens par le restaurant (« VG », catégorie « Plat végétarien »...) sont pris en compte : "
+    "un restaurant absent de la liste n'est pas forcément sans option végétarienne.",
+    tag="Restaurants",
+)
+@openapi.response(
+    status=200,
+    content={"application/json": RestaurantsVegetariens},
+    description="Restaurants régulièrement végétariens.",
+)
+@openapi.response(
+    status=429,
+    content={"application/json": RateLimited},
+    description="Vous avez envoyé trop de requêtes. Veuillez réessayer plus tard.",
+)
+@ratelimit()
+@cache(ttl=60 * 60 * 6)  # 6 heures : agrégat sur 4 semaines de menus
+async def getRestaurantsVegetariens(request: Request) -> JSONResponse:
+    """
+    Récupère les restaurants qui proposent régulièrement un plat principal végétarien.
+
+    :return: Les restaurants, avec leurs jours de menu et leurs jours végétariens
+    """
+    today = datetime.now(tz=timezone("Europe/Paris")).date()
+    rows = await request.app.ctx.entities.restaurants.getVegetarianDays(today, VEGETARIAN_DAYS)
+
+    return JSON(
+        request=request,
+        success=True,
+        data=[
+            {
+                "code": row.get("rid"),
+                "jours": row.get("jours"),
+                "jours_vegetariens": row.get("jours_vg"),
+            }
+            for row in sorted(rows, key=lambda r: r.get("rid"))
+            if is_regularly_vegetarian(row.get("jours"), row.get("jours_vg"))
+        ],
+        status=200,
+    ).generate()
 
 
 # /restaurants/types
