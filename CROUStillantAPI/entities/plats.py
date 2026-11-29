@@ -273,6 +273,130 @@ class Plats:
                 timeout=20,
             )
 
+    async def search(self, terms: list[str], type_plat: str | None, vegetarien: bool, limit: int) -> list:
+        """
+        Recherche des plats canoniques : chaque terme (plié, sans accents) doit apparaître dans la
+        clé canonique. Les plats désignés par le plus de libellés passent en premier.
+
+        :param terms: Les termes de recherche (voir `utils.plat.search_terms`)
+        :param type_plat: Type de plat (None : tous)
+        :param vegetarien: Seulement les plats annoncés végétariens
+        :param limit: Nombre maximum de résultats
+        :return: Les plats canoniques, avec leur nombre de libellés (`nb_libelles`)
+        """
+        async with self.pool.acquire() as connection:
+            connection: Connection
+
+            return await connection.fetch(
+                """
+                    SELECT PC.IDPC, PC.LIBELLE, PC.TYPE_PLAT, PC.VEGETARIEN, PC.SOURCE,
+                           (SELECT COUNT(*) FROM PUBLIC.PLAT_COMPOSANT PCO WHERE PCO.IDPC = PC.IDPC) AS NB_LIBELLES
+                    FROM PUBLIC.PLAT_CANONIQUE PC
+                    WHERE (SELECT BOOL_AND(PC.CLE LIKE '%' || T || '%') FROM UNNEST($1::TEXT[]) T)
+                    AND ($2::TEXT IS NULL OR PC.TYPE_PLAT = $2)
+                    AND (NOT $3 OR PC.VEGETARIEN)
+                    AND EXISTS (SELECT 1 FROM PUBLIC.PLAT_COMPOSANT PCO WHERE PCO.IDPC = PC.IDPC)
+                    ORDER BY NB_LIBELLES DESC, LENGTH(PC.LIBELLE), PC.IDPC
+                    LIMIT $4
+                """,
+                terms,
+                type_plat,
+                vegetarien,
+                limit,
+                timeout=10,
+            )
+
+    async def getTopByType(self, per_type: int = 20, type_restaurant: int = 1) -> list:
+        """
+        Les plats canoniques les plus servis de chaque type (même décompte que `getTop`), en
+        une seule requête pour tous les types.
+
+        :param per_type: Nombre de plats par type
+        :param type_restaurant: Type de restaurant pris en compte (1 = restaurants CROUS)
+        :return: Les plats canoniques, avec leur nombre d'occurrences (`nb`)
+        """
+        async with self.pool.acquire() as connection:
+            connection: Connection
+
+            return await connection.fetch(
+                """
+                    SELECT IDPC, LIBELLE, TYPE_PLAT, VEGETARIEN, SOURCE, NB
+                    FROM (
+                        SELECT PC.IDPC, PC.LIBELLE, PC.TYPE_PLAT, PC.VEGETARIEN, PC.SOURCE, T.NB,
+                               ROW_NUMBER() OVER (PARTITION BY PC.TYPE_PLAT ORDER BY T.NB DESC, PC.IDPC) AS RANG
+                        FROM (
+                            SELECT PCO.IDPC, COUNT(*) AS NB
+                            FROM PUBLIC.COMPOSITION CO
+                            JOIN PUBLIC.PLAT_COMPOSANT PCO ON PCO.PLATID = CO.PLATID
+                            JOIN PUBLIC.CATEGORIE C ON C.CATID = CO.CATID
+                            JOIN PUBLIC.REPAS RP ON RP.RPID = C.RPID
+                            JOIN PUBLIC.MENU M ON M.MID = RP.MID
+                            JOIN PUBLIC.RESTAURANT R ON R.RID = M.RID AND R.IDTPR = $2
+                            GROUP BY PCO.IDPC
+                        ) T
+                        JOIN PUBLIC.PLAT_CANONIQUE PC ON PC.IDPC = T.IDPC
+                        WHERE PC.TYPE_PLAT <> 'AUTRE'
+                    ) X
+                    WHERE RANG <= $1
+                    ORDER BY TYPE_PLAT, RANG
+                """,
+                per_type,
+                type_restaurant,
+                timeout=60,
+            )
+
+    async def getPopular(self, date_from, date_to, per_type: int = 10) -> list:
+        """
+        Les plats canoniques servis dans le plus de restaurants sur une période (dernière version
+        de chaque menu), pour chaque type.
+
+        :param date_from: Premier jour (inclus)
+        :param date_to: Dernier jour (inclus)
+        :param per_type: Nombre de plats par type
+        :return: Les plats canoniques, avec leur nombre de restaurants et de services
+        """
+        async with self.pool.acquire() as connection:
+            connection: Connection
+
+            async with connection.transaction():
+                # la compilation JIT coûte ici plus cher (~3 s) que la requête elle-même
+                await connection.execute("SET LOCAL jit = off")
+                return await connection.fetch(
+                    """
+                        WITH LM AS MATERIALIZED (
+                            SELECT DISTINCT ON (M.RID, M.DATE) M.MID, M.RID, M.DATE
+                            FROM PUBLIC.MENU M
+                            WHERE M.DATE BETWEEN $1 AND $2
+                            ORDER BY M.RID, M.DATE, M.MID DESC
+                        ),
+                        S AS (
+                            SELECT PCO.IDPC, COUNT(DISTINCT LM.RID) AS NB_RESTAURANTS, COUNT(*) AS NB
+                            FROM LM
+                            JOIN PUBLIC.REPAS RP ON RP.MID = LM.MID
+                            JOIN PUBLIC.CATEGORIE C ON C.RPID = RP.RPID
+                            JOIN PUBLIC.COMPOSITION CO ON CO.CATID = C.CATID
+                            JOIN PUBLIC.PLAT_COMPOSANT PCO ON PCO.PLATID = CO.PLATID
+                            GROUP BY PCO.IDPC
+                        )
+                        SELECT IDPC, LIBELLE, TYPE_PLAT, VEGETARIEN, SOURCE, NB_RESTAURANTS, NB
+                        FROM (
+                            SELECT PC.IDPC, PC.LIBELLE, PC.TYPE_PLAT, PC.VEGETARIEN, PC.SOURCE, S.NB_RESTAURANTS, S.NB,
+                                   ROW_NUMBER() OVER (
+                                       PARTITION BY PC.TYPE_PLAT ORDER BY S.NB_RESTAURANTS DESC, S.NB DESC, PC.IDPC
+                                   ) AS RANG
+                            FROM S
+                            JOIN PUBLIC.PLAT_CANONIQUE PC ON PC.IDPC = S.IDPC
+                            WHERE PC.TYPE_PLAT <> 'AUTRE'
+                        ) X
+                        WHERE RANG <= $3
+                        ORDER BY TYPE_PLAT, RANG
+                    """,
+                    date_from,
+                    date_to,
+                    per_type,
+                    timeout=30,
+                )
+
     async def getCanoniquesByKeys(self, keys: list[str]) -> dict[str, dict]:
         """
         Récupère les plats canoniques correspondant à des clés (croustillant_classifier).

@@ -5,6 +5,9 @@ from ..components import (
     PlatCanoniqueWithTotalComponent,
     PlatCanoniqueComponent,
     PlatCanoniqueStatsComponent,
+    PlatCanoniqueRechercheComponent,
+    PlatsPopulairesPeriodeComponent,
+    par_type,
     AnalyseResultatComponent,
 )
 
@@ -62,3 +65,30 @@ class AnalysePlat:
         example=True,
     )
     data = AnalyseResultatComponent
+
+
+class PlatsRecherche:
+    success = openapi.Boolean(
+        description="Statut de la requête",
+        example=True,
+    )
+    data = openapi.Array(
+        items=PlatCanoniqueRechercheComponent,
+        description="Plats canoniques trouvés",
+    )
+
+
+class PlatsTopTypes:
+    success = openapi.Boolean(
+        description="Statut de la requête",
+        example=True,
+    )
+    data = par_type(PlatCanoniqueWithTotalComponent, "Les 20 plats les plus servis, par type")
+
+
+class PlatsPopulaires:
+    success = openapi.Boolean(
+        description="Statut de la requête",
+        example=True,
+    )
+    data = PlatsPopulairesPeriodeComponent

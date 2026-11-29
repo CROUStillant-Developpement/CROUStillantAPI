@@ -131,3 +131,34 @@ class Rules:
         Une couleur hexadécimale sans le symbole # composée de 6 caractères parmi 0-9 et a-f (insensible à la casse).
         """
         return bool(re.fullmatch(r"[0-9a-fA-F]{6}", arg))
+
+    @staticmethod
+    def search(arg: str) -> bool:
+        """
+        Une recherche de 2 à 100 caractères.
+        """
+        return 2 <= len(arg.strip()) <= 100
+
+    @staticmethod
+    def type_plat(arg: str) -> bool:
+        """
+        Un type de plat : ENTREE, PLAT, ACCOMPAGNEMENT, DESSERT, FROMAGE, BOISSON ou FORMULE.
+        """
+        return arg in ("ENTREE", "PLAT", "ACCOMPAGNEMENT", "DESSERT", "FROMAGE", "BOISSON", "FORMULE")
+
+    @staticmethod
+    def periode(arg: str) -> bool:
+        """
+        Une période : jour (aujourd'hui) ou semaine (semaine en cours, du lundi au dimanche).
+        """
+        return arg in ("jour", "semaine")
+
+    @staticmethod
+    def limit_50(arg: str | int) -> bool:
+        """
+        Un entier entre 1 et 50.
+        """
+        try:
+            return 1 <= int(arg) <= 50
+        except (ValueError, TypeError):
+            return False

@@ -1,6 +1,9 @@
 import json
+import re
+from datetime import date, timedelta
 
 from croustillant_classifier import occurrence_type
+from croustillant_classifier.parse import fold
 
 
 # Les 14 allergènes majeurs (règlement UE 1169/2011), mêmes identifiants que la table ALLERGENE
@@ -137,3 +140,59 @@ def is_regularly_vegetarian(jours: int, jours_vegetariens: int) -> bool:
     :return: True si le restaurant est régulièrement végétarien
     """
     return jours >= VEGETARIAN_MIN_DAYS and jours_vegetariens / jours >= VEGETARIAN_MIN_SHARE
+
+
+# Recherche de plats : mots ignorés, nombre de termes et longueur minimale d'un terme
+_SEARCH_STOPWORDS = {"de", "du", "des", "la", "le", "les", "l", "d", "au", "aux", "a", "et", "ou", "en", "un", "une"}
+SEARCH_MAX_TERMS = 6
+SEARCH_MIN_LENGTH = 2
+
+
+def search_terms(query: str) -> list[str]:
+    """
+    Termes d'une recherche de plat, comparables aux clés canoniques : sans accents, en minuscules,
+    sans mots outils et au singulier ("Pâtes à la crème" → ["pate", "creme"]).
+
+    :param query: La recherche telle que saisie
+    :return: Les termes (vide si la recherche est trop courte)
+    """
+    terms = []
+    for word in re.findall(r"[a-z0-9]+", fold(query or "")):
+        if word in _SEARCH_STOPWORDS or len(word) < SEARCH_MIN_LENGTH:
+            continue
+        # même règle que les clés canoniques : "frites" → "frite", sauf "ananas", "couscous"...
+        if len(word) > 3 and word[-1] in "sx" and not word.endswith(("ss", "us", "is", "as")):
+            word = word[:-1]
+        if word not in terms:
+            terms.append(word)
+    return terms[:SEARCH_MAX_TERMS]
+
+
+def week_bounds(today: date) -> tuple[date, date]:
+    """
+    Premier et dernier jour (lundi, dimanche) de la semaine en cours.
+
+    :param today: La date du jour
+    :return: Le lundi et le dimanche de la semaine
+    """
+    monday = today - timedelta(days=today.weekday())
+    return monday, monday + timedelta(days=6)
+
+
+# Types de plat listés sur la page des plats (AUTRE n'est jamais listé)
+TYPES_LISTES = ("ENTREE", "PLAT", "ACCOMPAGNEMENT", "DESSERT", "FROMAGE", "BOISSON", "FORMULE")
+
+
+def group_by_type(rows: list, extra) -> dict[str, list]:
+    """
+    Regroupe des plats canoniques par type (tous les types listés, vides compris).
+
+    :param rows: Les lignes (triées par type puis par rang)
+    :param extra: Fonction renvoyant les champs ajoutés au résumé d'un plat
+    :return: Les plats par type
+    """
+    grouped: dict[str, list] = {t: [] for t in TYPES_LISTES}
+    for row in rows:
+        if row.get("type_plat") in grouped:
+            grouped[row.get("type_plat")].append({**format_canonique(row), **extra(row)})
+    return grouped

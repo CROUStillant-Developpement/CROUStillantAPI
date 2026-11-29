@@ -261,6 +261,40 @@ class PlatCanoniqueStats:
     )
 
 
+
+@openapi.component
+class PlatCanoniqueRecherche(PlatCanoniqueResume):
+    nb_libelles = openapi.Integer(
+        description="Nombre de libellés bruts qui désignent ce plat (sert au classement)",
+        example=42,
+    )
+
+
+def _par_type(item, description):
+    """Un objet avec une liste de plats pour chaque type listé."""
+    return openapi.Object(
+        description=description,
+        properties={
+            t: openapi.Array(items=item)
+            for t in ("ENTREE", "PLAT", "ACCOMPAGNEMENT", "DESSERT", "FROMAGE", "BOISSON", "FORMULE")
+        },
+    )
+
+
+@openapi.component
+class PlatCanoniquePopulaire(PlatCanoniqueResume):
+    nb_restaurants = openapi.Integer(description="Nombre de restaurants qui le servent sur la période", example=125)
+    total = openapi.Integer(description="Nombre de fois où il est servi sur la période", example=628)
+
+
+@openapi.component
+class PlatsPopulairesPeriode:
+    periode = openapi.String(description="Période", enum=["jour", "semaine"], example="jour")
+    debut = openapi.String(description="Premier jour de la période (DD-MM-YYYY)", example="30-11-2026")
+    fin = openapi.String(description="Dernier jour de la période (DD-MM-YYYY)", example="30-11-2026")
+    types = _par_type(PlatCanoniquePopulaire, "Les 10 plats servis dans le plus de restaurants, par type")
+
+
 @openapi.component
 class AnalyseRequete:
     libelle = openapi.String(
