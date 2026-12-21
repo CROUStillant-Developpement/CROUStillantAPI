@@ -3,6 +3,7 @@ from sanic_ext import openapi
 from .config import AppConfig
 from .components.middleware import Middleware
 from .components.ratelimit import Ratelimiter
+from .components.refus import Refus
 from .components.analytics import Analytics
 from .components.cache import Cache
 from .components.events import EventBroker
@@ -95,7 +96,8 @@ app.ext.openapi.describe(
             - Vous devez créditer CROUStillant (voir la section "Crédits" ci-dessous).
                
             ⁣  
-            ⚠️ ***Tout abus de l'API entraînera un bannissement temporaire ou définitif.***
+            ⚠️ ***Tout abus de l'API entraînera un bannissement temporaire ou définitif.***  
+            Les requêtes ne respectant pas ces règles peuvent être refusées (erreur 403) en fonction de leur adresse IP, plage d'adresses IP, User-Agent ou en-têtes. La réponse contient alors un en-tête `X-Refus-ID` à mentionner si vous nous contactez.
                
             ⁣
             # 📑 • Crédits
@@ -131,6 +133,9 @@ app.ctx.ratelimiter = Ratelimiter()
 
 # Enregistrement des middlewares
 Middleware(app)
+
+# Enregistrement des règles de refus des requêtes (table REGLE_REFUS)
+app.ctx.refus = Refus(app)
 
 # Enregistrement du cache
 app.ctx.cache = Cache(app)
