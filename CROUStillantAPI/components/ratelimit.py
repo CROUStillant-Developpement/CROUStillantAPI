@@ -9,6 +9,11 @@ from sanic.response import HTTPResponse
 from asyncpg import Pool
 
 
+# Identifiant numérique du bucket renvoyé dans X-RateLimit-Bucket pour une clé bannie (B_LIMIT = 0)
+# (la colonne REQUESTS_LOGS.RATELIMIT_BUCKET est un BIGINT : une chaîne ferait échouer l'insertion du lot)
+BANNED_BUCKET = binascii.crc32(b"banned")
+
+
 class Bucket:
     """
     Classe représentant un bucket de rate limiting
@@ -130,7 +135,7 @@ class Ratelimiter:
                         "X-RateLimit-Limit": 0,
                         "X-RateLimit-Remaining": 0,
                         "X-RateLimit-Reset": 0,
-                        "X-RateLimit-Bucket": "banned",
+                        "X-RateLimit-Bucket": BANNED_BUCKET,
                         "X-RateLimit-Used": 0,
                     },
                     extra={"ban": True},
@@ -162,7 +167,7 @@ class Ratelimiter:
                             "X-RateLimit-Limit": 0,
                             "X-RateLimit-Remaining": 0,
                             "X-RateLimit-Reset": 0,
-                            "X-RateLimit-Bucket": "banned",
+                            "X-RateLimit-Bucket": BANNED_BUCKET,
                             "X-RateLimit-Used": 0,
                         },
                         extra={"ban": True},
