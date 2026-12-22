@@ -23,8 +23,15 @@ _REFRESH_INTERVAL = 60
 # Intervalle minimum entre deux logs d'erreur de chargement (secondes)
 _ERROR_LOG_INTERVAL = 300
 
-# Chemins jamais refusés
-_EXEMPTES = frozenset({"/robots.txt"})
+# Chemins jamais refusés :
+# - /robots.txt : doit rester lisible par tous les robots
+# - /v1/status : sondé par la supervision (uptime.bayfield.dev)
+_EXEMPTES = frozenset({"/robots.txt", "/v1/status"})
+
+# Previews des restaurants (/v1/restaurants/<code>/preview), jamais refusées : elles sont
+# téléchargées par l'optimiseur d'images de CROUStillantWeb (User-Agent « node », IP du
+# serveur) et par les robots des aperçus de liens (og:image), autorisées dans robots.txt.
+_EXEMPTE_PREVIEW = re.compile(r"/v1/restaurants/[^/]+/preview/?")
 
 # Seules les règles actives et non expirées sont chargées. Le temps restant avant expiration
 # est calculé par PostgreSQL pour ne pas dépendre du fuseau horaire de la session.
@@ -36,6 +43,16 @@ _SELECT_SQL = """
     WHERE ACTIF
       AND (EXPIRATION IS NULL OR EXPIRATION > LOCALTIMESTAMP)
 """
+
+
+def est_exempte(path: str) -> bool:
+    """
+    Indique si le chemin échappe aux règles de refus.
+
+    :param path: Chemin de la requête
+    :return: True si la requête ne doit jamais être refusée
+    """
+    return path in _EXEMPTES or _EXEMPTE_PREVIEW.fullmatch(path) is not None
 
 
 @dataclass(frozen=True, slots=True)
@@ -164,7 +181,7 @@ class Refus:
 
             :param request: Request
             """
-            if not self.regles or request.path in _EXEMPTES:
+            if not self.regles or est_exempte(request.path):
                 return
 
             regle = self.trouver(request)
